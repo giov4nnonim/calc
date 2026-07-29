@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Precificação — Calculadora de margem</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{
+  --paper:#FAFAF8;
+  --ink:#16181A;
+  --ink-2:#5A6068;
+  --line:#E2E2DE;
+  --card:#FFFFFF;
+  --accent:#F26B1D;
+  --good:#1F7A4D;
+  --warn:#9A6B00;
+  --bad:#B3261E;
+  --btn-bg:#16181A;
+  --btn-fg:#FFFFFF;
+  --stroke:rgba(0,0,0,.55);
+}
+html[data-theme="dark"]{
+  --paper:#111315;
+  --ink:#ECEDEF;
+  --ink-2:#9AA1A9;
+  --line:#2A2E33;
+  --card:#191C1F;
+  --accent:#FF8A3D;
+  --good:#4FBF87;
+  --warn:#D9A227;
+  --bad:#E56B62;
+  --btn-bg:#ECEDEF;
+  --btn-fg:#111315;
+  --stroke:rgba(0,0,0,.75);
+}
+html{color-scheme:light}
+html[data-theme="dark"]{color-scheme:dark}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:ui-sans-serif,-apple-system,"Segoe UI",Inter,Helvetica,Arial,sans-serif;
+  font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;
+  transition:background .35s ease,color .35s ease;
+}
+.card,.kpi,.kpis,input,footer,header,table th,table td{
+  transition:background .35s ease,border-color .35s ease,color .35s ease;
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{transition-duration:.01ms !important;animation-duration:.01ms !important}
+}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px 80px}
+
+/* ---- header: a linha laranja é o único acento da UI ---- */
+header{padding:28px 0 28px;border-bottom:1px solid var(--line);position:relative}
+header::after{content:"";position:absolute;left:0;bottom:-1px;width:96px;height:2px;background:var(--accent)}
+/* logo: assinatura no rodapé, tipografia alongada */
+footer{
+  margin-top:56px;padding-top:20px;border-top:1px solid var(--line);
+  display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;
+}
+.logo{
+  font-family:"Didot","Bodoni MT","Playfair Display","Times New Roman",Georgia,serif;
+  font-size:13px;font-weight:500;letter-spacing:.34em;text-transform:uppercase;
+  color:var(--accent);
+  -webkit-text-stroke:.4px var(--stroke);
+  paint-order:stroke fill;
+  transform:scaleY(1.25);transform-origin:left bottom;
+}
+footer small{font-size:12px;color:var(--ink-2)}
+
+/* alternador de tema */
+.theme{
+  width:42px;height:42px;padding:0;margin:0 0 22px auto;display:flex;
+  align-items:center;justify-content:center;
+  background:transparent;color:var(--ink-2);border:1px solid var(--line);
+  border-radius:999px;cursor:pointer;
+  transition:color .25s ease,border-color .25s ease,background .25s ease,transform .15s ease;
+}
+.theme:hover{background:var(--card);color:var(--accent);border-color:var(--accent)}
+.theme:active{transform:scale(.94)}
+.theme svg{width:19px;height:19px;overflow:visible}
+
+/* o astro: o mesmo círculo vira lua quando a máscara desliza sobre ele */
+.astro{fill:currentColor;transition:transform .45s cubic-bezier(.4,0,.2,1)}
+.recorte{transition:transform .45s cubic-bezier(.4,0,.2,1)}
+.raios{stroke:currentColor;stroke-width:1.6;stroke-linecap:round;
+  transform-origin:center;transition:opacity .3s ease,transform .5s cubic-bezier(.4,0,.2,1)}
+
+html[data-theme="dark"] .astro{transform:scale(.92)}
+html[data-theme="dark"] .recorte{transform:translate(5px,-5px)}
+html[data-theme="dark"] .raios{opacity:0;transform:rotate(45deg) scale(.4)}
+html[data-theme="light"] .recorte{transform:translate(14px,-14px)}
+html[data-theme="light"] .raios{opacity:1;transform:rotate(0) scale(1)}
+h1{margin:0;font-size:clamp(28px,4vw,40px);font-weight:600;letter-spacing:-.02em}
+.sub{margin:8px 0 0;color:var(--ink-2);max-width:56ch}
+
+.grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:40px;margin-top:36px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:1fr;gap:28px}}
+
+h2{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);margin:0 0 14px}
+fieldset{border:0;padding:0;margin:0 0 26px}
+
+label{display:block;margin-bottom:12px}
+label span{display:block;font-size:13px;color:var(--ink-2);margin-bottom:5px}
+input{
+  width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:4px;
+  background:var(--card);color:var(--ink);font:inherit;font-variant-numeric:tabular-nums;
+}
+input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:20px 22px;margin-bottom:18px}
+
+.diag{border-left:3px solid var(--line)}
+.diag.ok{border-left-color:var(--good)}
+.diag.mid{border-left-color:var(--warn)}
+.diag.no{border-left-color:var(--bad)}
+.diag h3{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.diag p{margin:6px 0 0;color:var(--ink-2);font-size:14px}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-bottom:18px}
+.kpi{background:var(--card);padding:16px 18px}
+.kpi .k{font-size:12px;color:var(--ink-2);margin-bottom:4px}
+.kpi .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.v.good{color:var(--good)}.v.warn{color:var(--warn)}.v.bad{color:var(--bad)}
+
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--line);font-size:14px}
+th{font-size:12px;font-weight:500;color:var(--ink-2)}
+th:first-child,td:first-child{text-align:left}
+tbody tr:last-child td{border-bottom:0}
+.tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+tr.rec td{font-weight:600}
+tr.rec td:first-child::before{content:"";display:inline-block;width:14px;height:2px;background:var(--accent);vertical-align:middle;margin-right:8px}
+
+.slider{width:100%;accent-color:var(--accent);margin:4px 0 10px}
+.deltas{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;font-variant-numeric:tabular-nums}
+.deltas .k{font-size:12px;color:var(--ink-2)}
+.deltas .v{font-size:17px;font-weight:600}
+.arrow{color:var(--ink-2);font-weight:400}
+
+ul.plan{margin:0;padding-left:18px;color:var(--ink-2);font-size:14px}
+ul.plan li{margin-bottom:6px}
+
+button{
+  width:100%;padding:12px;border:1px solid var(--btn-bg);
+  background:var(--btn-bg);color:var(--btn-fg);
+  border-radius:4px;font:inherit;font-weight:500;cursor:pointer;
+  transition:background .25s ease,color .25s ease,border-color .25s ease;
+}
+button:hover{opacity:.88}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.note{font-size:12px;color:var(--ink-2);margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <button type="button" class="theme" id="tema" aria-label="Alternar modo escuro" title="Alternar tema">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <mask id="lua">
+        <rect x="-2" y="-2" width="28" height="28" fill="#fff"/>
+        <circle class="recorte" cx="12" cy="12" r="9" fill="#000"/>
+      </mask>
+      <circle class="astro" cx="12" cy="12" r="6" mask="url(#lua)"/>
+      <g class="raios">
+        <line x1="12" y1="1.5" x2="12" y2="3.6"/>
+        <line x1="12" y1="20.4" x2="12" y2="22.5"/>
+        <line x1="1.5" y1="12" x2="3.6" y2="12"/>
+        <line x1="20.4" y1="12" x2="22.5" y2="12"/>
+        <line x1="4.6" y1="4.6" x2="6.1" y2="6.1"/>
+        <line x1="17.9" y1="17.9" x2="19.4" y2="19.4"/>
+        <line x1="4.6" y1="19.4" x2="6.1" y2="17.9"/>
+        <line x1="17.9" y1="6.1" x2="19.4" y2="4.6"/>
+      </g>
+    </svg>
+  </button>
+  <h1>Calculadora de precificação</h1>
+  <p class="sub">Informe seus custos e o preço praticado. O diagnóstico, as faixas de preço e o simulador de desconto atualizam a cada digitação.</p>
+</header>
+
+<div class="grid">
+  <!-- ENTRADAS -->
+  <form id="form" autocomplete="off">
+    <fieldset>
+      <h2>Produto</h2>
+      <label><span>CMV — custo do produto (R$)</span><input type="number" id="cmv" value="48" min="0" step="0.01"></label>
+      <label><span>Preço de venda (R$)</span><input type="number" id="preco" value="169" min="0" step="0.01"></label>
+      <div class="pair">
+        <label><span>Frete por peça (R$)</span><input type="number" id="frete" value="12" min="0" step="0.01"></label>
+        <label><span>Embalagem/design (R$)</span><input type="number" id="embalagem" value="6" min="0" step="0.01"></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <h2>Campanha</h2>
+      <div class="pair">
+        <label><span>Investimento em tráfego (R$)</span><input type="number" id="campanha" value="1500" min="0" step="0.01"></label>
+        <label><span>Peças produzidas</span><input type="number" id="pecas" value="100" min="1" step="1"></label>
+      </div>
+      <label><span>Vendas esperadas por mês (peças)</span><input type="number" id="volume" value="80" min="0" step="1"></label>
+    </fieldset>
+
+    <fieldset>
+      <h2>Taxas sobre a venda</h2>
+      <div class="pair">
+        <label><span>Marketplace/gateway (%)</span><input type="number" id="taxaMkt" value="8" min="0" max="100" step="0.1"></label>
+        <label><span>Impostos (%)</span><input type="number" id="taxaImp" value="6" min="0" max="100" step="0.1"></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <h2>Margens-alvo</h2>
+      <div class="pair">
+        <label><span>Mínima (%)</span><input type="number" id="mAlvo1" value="50" min="0" max="95" step="1"></label>
+        <label><span>Confortável (%)</span><input type="number" id="mAlvo2" value="60" min="0" max="95" step="1"></label>
+      </div>
+      <label><span>Recomendada (%)</span><input type="number" id="mAlvo3" value="70" min="0" max="95" step="1"></label>
+    </fieldset>
+
+    <button type="button" id="pdf">Baixar relatório em PDF</button>
+    <p class="note">Nada é enviado para servidor. Tudo roda no seu navegador.</p>
+  </form>
+
+  <!-- SAÍDAS -->
+  <section>
+    <div class="card diag" id="diag">
+      <h3 id="diagTitulo">—</h3>
+      <p id="diagTexto"></p>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="k">Margem bruta</div><div class="v" id="kBruta">—</div></div>
+      <div class="kpi"><div class="k">Margem líquida</div><div class="v" id="kLiquida">—</div></div>
+      <div class="kpi"><div class="k">Lucro por peça</div><div class="v" id="kLucro">—</div></div>
+      <div class="kpi"><div class="k">Custo total por peça</div><div class="v" id="kCusto">—</div></div>
+      <div class="kpi"><div class="k">Preço mínimo viável</div><div class="v" id="kMinimo">—</div></div>
+      <div class="kpi"><div class="k">Lucro mensal estimado</div><div class="v" id="kMensal">—</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Faixas de preço</h2>
+      <table>
+        <thead><tr><th>Faixa</th><th>Margem-alvo</th><th>Preço</th><th>Lucro/peça</th></tr></thead>
+        <tbody id="faixas"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Simulador de desconto</h2>
+      <label><span>Desconto aplicado: <strong id="descLabel">10%</strong></span>
+        <input type="range" class="slider" id="desconto" min="0" max="70" step="1" value="10">
+      </label>
+      <div class="deltas">
+        <div><div class="k">Preço</div><div class="v" id="dPreco">—</div></div>
+        <div><div class="k">Margem líquida</div><div class="v" id="dMargem">—</div></div>
+        <div><div class="k">Lucro por peça</div><div class="v" id="dLucro">—</div></div>
+      </div>
+      <p class="note" id="dNota"></p>
+    </div>
+
+    <div class="card">
+      <h2>Plano de ação</h2>
+      <ul class="plan" id="plano"></ul>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <div class="logo">Wazzuladora</div>
+  <small>Cálculo local, no seu navegador. Nenhum dado sai daqui.</small>
+</footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const num = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : 0; };
+const brl = v => v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const pct = v => (v*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}) + '%';
+
+let estado = {};
+
+function calcular(){
+  const cmv = num('cmv'), preco = num('preco'), frete = num('frete'), emb = num('embalagem');
+  const campanha = num('campanha'), pecas = Math.max(1, num('pecas')), volume = num('volume');
+  const taxas = Math.min(0.95, (num('taxaMkt') + num('taxaImp'))/100);
+
+  const campanhaPorPeca = campanha / pecas;
+  const custoFixoPeca = cmv + frete + emb + campanhaPorPeca;   // não depende do preço
+  const custoTotalPeca = custoFixoPeca + preco * taxas;
+
+  const margemBruta = preco > 0 ? (preco - cmv) / preco : 0;
+  const lucro = preco - custoTotalPeca;
+  const margemLiquida = preco > 0 ? lucro / preco : 0;
+
+  // preço que zera o lucro, já considerando as taxas percentuais
+  const equilibrio = custoFixoPeca / (1 - taxas);
+
+  const precoPara = alvo => {
+    const d = 1 - taxas - alvo/100;
+    return d > 0 ? custoFixoPeca / d : Infinity;
+  };
+
+  const faixas = [
+    {rot:'Mínima',      alvo:num('mAlvo1')},
+    {rot:'Confortável', alvo:num('mAlvo2')},
+    {rot:'Recomendada', alvo:num('mAlvo3')}
+  ].sort((a,b)=>a.alvo-b.alvo).map(f => {
+    const p = precoPara(f.alvo);
+    return {...f, preco:p, lucro: isFinite(p) ? p - (custoFixoPeca + p*taxas) : Infinity};
+  });
+
+  estado = {cmv,preco,frete,emb,campanha,pecas,volume,taxas,campanhaPorPeca,
+            custoFixoPeca,custoTotalPeca,margemBruta,margemLiquida,lucro,equilibrio,faixas,
+            lucroMensal: lucro * volume,
+            // margem de contribuição ANTES de ratear a campanha — evita contar o tráfego duas vezes
+            lucroSemCampanha: preco - (cmv + frete + emb + preco * taxas)};
+  return estado;
+}
+
+function classe(m, alvos){
+  if (m <= 0) return 'bad';
+  if (m*100 < alvos[0]) return 'warn';
+  return 'good';
+}
+
+function render(){
+  const e = calcular();
+  const alvos = e.faixas.map(f=>f.alvo);
+
+  $('kBruta').textContent = pct(e.margemBruta);
+  $('kLiquida').textContent = pct(e.margemLiquida);
+  $('kLucro').textContent = brl(e.lucro);
+  $('kCusto').textContent = brl(e.custoTotalPeca);
+  $('kMinimo').textContent = brl(e.equilibrio);
+  $('kMensal').textContent = brl(e.lucroMensal);
+
+  const c = classe(e.margemLiquida, alvos);
+  ['kLiquida','kLucro','kMensal'].forEach(id => $(id).className = 'v ' + c);
+
+  // diagnóstico
+  const box = $('diag');
+  box.className = 'card diag ' + (c==='good'?'ok':c==='warn'?'mid':'no');
+  if (e.preco <= 0){
+    $('diagTitulo').textContent = 'Informe um preço de venda';
+    $('diagTexto').textContent = 'Sem preço não dá para calcular margem.';
+  } else if (e.margemLiquida <= 0){
+    $('diagTitulo').textContent = 'No prejuízo: ' + pct(e.margemLiquida);
+    $('diagTexto').textContent = 'Cada peça vendida custa ' + brl(-e.lucro) + ' a mais do que entra. O preço precisa passar de ' + brl(e.equilibrio) + ' só para empatar.';
+  } else if (c === 'warn'){
+    $('diagTitulo').textContent = 'Apertada: ' + pct(e.margemLiquida);
+    $('diagTexto').textContent = 'Sobra ' + brl(e.lucro) + ' por peça, abaixo da sua margem mínima de ' + alvos[0] + '%. Um imprevisto de custo ou um desconto pequeno já zera o lucro.';
+  } else {
+    $('diagTitulo').textContent = 'Saudável: ' + pct(e.margemLiquida);
+    $('diagTexto').textContent = 'Sobra ' + brl(e.lucro) + ' por peça, ou ' + brl(e.lucroMensal) + ' por mês no volume estimado.';
+  }
+
+  // faixas
+  $('faixas').innerHTML = e.faixas.map((f,i) => {
+    const p = isFinite(f.preco) ? brl(f.preco) : '—';
+    const l = isFinite(f.lucro) ? brl(f.lucro) : '—';
+    return `<tr class="${i===2?'rec':''}"><td>${f.rot}</td><td class="tag">${f.alvo}%</td><td>${p}</td><td>${l}</td></tr>`;
+  }).join('');
+
+  simular();
+  plano(e, alvos);
+}
+
+function simular(){
+  const e = estado, d = num('desconto')/100;
+  $('descLabel').textContent = num('desconto') + '%';
+  const novoPreco = e.preco * (1-d);
+  const novoCusto = e.custoFixoPeca + novoPreco*e.taxas;
+  const novoLucro = novoPreco - novoCusto;
+  const novaMargem = novoPreco > 0 ? novoLucro/novoPreco : 0;
+
+  $('dPreco').innerHTML = `${brl(e.preco)} <span class="arrow">→</span> ${brl(novoPreco)}`;
+  $('dMargem').innerHTML = `${pct(e.margemLiquida)} <span class="arrow">→</span> ${pct(novaMargem)}`;
+  $('dLucro').innerHTML = `${brl(e.lucro)} <span class="arrow">→</span> ${brl(novoLucro)}`;
+
+  if (d === 0){ $('dNota').textContent = 'Sem desconto aplicado.'; return; }
+  if (novoLucro <= 0){
+    $('dNota').textContent = 'Esse desconto vende no prejuízo. O limite antes de zerar o lucro é ' +
+      (e.preco>0 ? (100*(1 - e.equilibrio/e.preco)).toFixed(1).replace('.',',') : '0') + '%.';
+  } else {
+    const queda = e.lucro>0 ? (1 - novoLucro/e.lucro) : 0;
+    const extra = novoLucro>0 ? (e.lucro/novoLucro - 1) : 0;
+    $('dNota').textContent = 'O lucro por peça cai ' + pct(queda) + '. Para manter o mesmo lucro total, você precisa vender ' + pct(extra) + ' a mais.';
+  }
+  estado.sim = {desconto:d, novoPreco, novoLucro, novaMargem};
+}
+
+function plano(e, alvos){
+  // cada item: {p: prioridade, t: texto} — só entram os que passam na condição
+  const itens = [];
+  const rec = e.faixas[2];
+
+  // 1. prejuízo — o que precisa ser resolvido antes de qualquer outra coisa
+  if (e.preco > 0 && e.lucro <= 0)
+    itens.push({p:1, t:'Cada venda hoje dá prejuízo. O preço precisa passar de ' + brl(e.equilibrio) + ' só para empatar.'});
+
+  // 2. preço que entrega a margem recomendada
+  if (e.margemLiquida*100 < rec.alvo && isFinite(rec.preco) && e.preco > 0)
+    itens.push({p:2, t:'Para chegar na margem de ' + rec.alvo + '%, o preço seria ' + brl(rec.preco) +
+      ' — ' + brl(rec.preco - e.preco) + ' acima do atual.'});
+
+  // 3. desconto máximo antes de zerar o lucro
+  if (e.preco > 0 && e.lucro > 0){
+    const limite = 100 * (1 - e.equilibrio / e.preco);
+    itens.push({p:3, t:'Seu desconto máximo é ' + limite.toFixed(0) + '% (preço de ' + brl(e.equilibrio) +
+      '). Acima disso você paga para vender.'});
+  }
+
+  // 4. quantas peças pagam a campanha — calculado sobre a margem antes da campanha
+  if (e.campanha > 0 && e.lucroSemCampanha > 0){
+    const n = Math.ceil(e.campanha / e.lucroSemCampanha);
+    itens.push({p:4, t:'A campanha de ' + brl(e.campanha) + ' se paga na peça ' + n +
+      (e.volume > 0 ? (n <= e.volume ? ' — dentro das ' + e.volume + ' que você projeta vender.'
+                                     : ', mas você projeta vender só ' + e.volume + '.') : '.')});
+  }
+
+  // 5. teto de investimento em anúncio por venda
+  if (e.preco > 0 && e.lucroSemCampanha > 0){
+    const teto = e.lucroSemCampanha - e.preco * (rec.alvo/100);
+    if (teto > 0)
+      itens.push({p:5, t:'Você pode gastar até ' + brl(teto) + ' de anúncio por venda e ainda manter ' +
+        rec.alvo + '% de margem. Hoje gasta ' + brl(e.campanhaPorPeca) + '.'});
+    else
+      itens.push({p:5, t:'Com esse preço não sobra espaço para anúncio pago dentro da margem de ' +
+        rec.alvo + '%. Venda orgânica ou preço maior.'});
+  }
+
+  // 6. maior componente do custo
+  const comp = [
+    {n:'o custo do produto', v:e.cmv},
+    {n:'o frete', v:e.frete},
+    {n:'a embalagem', v:e.emb},
+    {n:'o tráfego', v:e.campanhaPorPeca},
+    {n:'as taxas', v:e.preco * e.taxas}
+  ].sort((a,b)=>b.v-a.v)[0];
+  if (comp.v > 0 && e.preco > 0)
+    itens.push({p:6, t:'O que mais pesa é ' + comp.n + ': ' + brl(comp.v) + ' por peça, ' +
+      pct(comp.v/e.preco) + ' do preço. É onde uma negociação rende mais.'});
+
+  // 7. estoque projetado sem giro
+  if (e.volume > 0 && e.volume < e.pecas)
+    itens.push({p:7, t:'Sobram ' + (e.pecas - e.volume) + ' peças das ' + e.pecas +
+      ' produzidas — ' + brl((e.pecas - e.volume) * e.cmv) + ' parados em estoque.'});
+
+  // 8. onde o preço atual cai em relação às faixas configuradas
+  if (e.preco > 0 && e.lucro > 0){
+    const m = e.margemLiquida * 100;
+    const abaixo = e.faixas.filter(f => m >= f.alvo).length;
+    if (abaixo === 0)
+      itens.push({p:2.5, t:'Seu preço está abaixo da faixa mínima de ' + e.faixas[0].alvo +
+        '%. A primeira meta é ' + brl(e.faixas[0].preco) + '.'});
+    else if (abaixo < 3)
+      itens.push({p:5.5, t:'Você já passou da faixa ' + e.faixas[abaixo-1].rot.toLowerCase() +
+        '. Faltam ' + brl(e.faixas[abaixo].preco - e.preco) + ' para a próxima.'});
+  }
+
+  // 9. sensibilidade: o que acontece se o fornecedor reajustar
+  if (e.cmv > 0 && e.preco > 0 && e.lucro > 0){
+    const novoLucro = e.lucro - e.cmv * 0.10;
+    itens.push({p:6.5, t:'Se o fornecedor reajustar 10%, seu lucro cai para ' + brl(novoLucro) +
+      ' por peça' + (novoLucro <= 0 ? ' — ou seja, para o prejuízo.' :
+      ' (' + pct(novoLucro/e.preco) + ' de margem).')});
+  }
+
+  // 10. markup, na linguagem de quem compra e revende
+  if (e.cmv > 0 && e.preco > 0)
+    itens.push({p:8, t:'Seu markup é ' + (e.preco/e.cmv).toFixed(1).replace('.',',') +
+      'x sobre o custo do produto.'});
+
+  // 11. faturamento vs. o que de fato sobra
+  if (e.volume > 0 && e.preco > 0 && e.lucro > 0)
+    itens.push({p:7.5, t:'De ' + brl(e.preco * e.volume) + ' faturados no mês, sobram ' +
+      brl(e.lucroMensal). concat(' — ', pct(e.margemLiquida), ' do total.')});
+
+  if (!itens.length) itens.push({p:9, t:'Preencha preço e custos para ver as recomendações.'});
+
+  $('plano').innerHTML = itens.sort((a,b)=>a.p-b.p).slice(0,6)
+    .map(i=>`<li>${i.t}</li>`).join('');
+}
+
+// tema — claro por padrão; só muda quando o usuário clica
+const raiz = document.documentElement;
+function aplicarTema(escuro){
+  raiz.setAttribute('data-theme', escuro ? 'dark' : 'light');
+  $('tema').setAttribute('aria-label', escuro ? 'Mudar para modo claro' : 'Mudar para modo escuro');
+  $('tema').setAttribute('aria-pressed', escuro ? 'true' : 'false');
+}
+aplicarTema(false);
+$('tema').addEventListener('click', () => {
+  aplicarTema(raiz.getAttribute('data-theme') !== 'dark');
+});
+
+$('form').addEventListener('input', render);
+$('desconto').addEventListener('input', simular);
+
+$('pdf').addEventListener('click', () => {
+  const {jsPDF} = window.jspdf;
+  const doc = new jsPDF({unit:'pt', format:'a4'});
+  const e = estado; let y = 64; const L = 56;
+
+  doc.setDrawColor(242,107,29); doc.setLineWidth(2); doc.line(L, y-24, L+70, y-24);
+  doc.setFont('helvetica','bold'); doc.setFontSize(20);
+  doc.text('Relatório de precificação', L, y); y += 18;
+  doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(110);
+  doc.text('Gerado em ' + new Date().toLocaleDateString('pt-BR'), L, y); y += 30;
+  doc.setTextColor(20);
+
+  const linha = (k,v) => { doc.setFont('helvetica','normal'); doc.text(k, L, y);
+    doc.setFont('helvetica','bold'); doc.text(String(v), 520, y, {align:'right'}); y += 17; };
+  const titulo = t => { y += 12; doc.setFont('helvetica','bold'); doc.setFontSize(11);
+    doc.text(t.toUpperCase(), L, y); y += 6; doc.setDrawColor(215); doc.setLineWidth(.5);
+    doc.line(L, y, 520, y); y += 16; doc.setFontSize(10); };
+
+  titulo('Entradas');
+  linha('CMV', brl(e.cmv)); linha('Preço de venda', brl(e.preco));
+  linha('Frete por peça', brl(e.frete)); linha('Embalagem/design', brl(e.emb));
+  linha('Campanha por peça', brl(e.campanhaPorPeca));
+  linha('Taxas sobre a venda', pct(e.taxas));
+  linha('Vendas esperadas/mês', e.volume + ' peças');
+
+  titulo('Resultado');
+  linha('Custo total por peça', brl(e.custoTotalPeca));
+  linha('Margem bruta', pct(e.margemBruta));
+  linha('Margem líquida', pct(e.margemLiquida));
+  linha('Lucro por peça', brl(e.lucro));
+  linha('Preço mínimo viável', brl(e.equilibrio));
+  linha('Lucro mensal estimado', brl(e.lucroMensal));
+
+  titulo('Faixas de preço');
+  e.faixas.forEach(f => linha(f.rot + ' (' + f.alvo + '%)', isFinite(f.preco) ? brl(f.preco) : '—'));
+
+  if (e.sim && e.sim.desconto > 0){
+    titulo('Simulação de desconto (' + (e.sim.desconto*100).toFixed(0) + '%)');
+    linha('Preço com desconto', brl(e.sim.novoPreco));
+    linha('Margem líquida', pct(e.sim.novaMargem));
+    linha('Lucro por peça', brl(e.sim.novoLucro));
+  }
+
+  titulo('Plano de ação');
+  doc.setFont('helvetica','normal');
+  [...$('plano').querySelectorAll('li')].forEach(li => {
+    doc.splitTextToSize('• ' + li.textContent, 464).forEach(l => {
+      if (y > 780){ doc.addPage(); y = 64; }
+      doc.text(l, L, y); y += 15;
+    });
+    y += 3;
+  });
+
+  doc.save('precificacao.pdf');
+});
+
+render();
+</script>
+</body>
+</html>
